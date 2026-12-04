@@ -30,9 +30,20 @@
       <option value="500">500MB（Nitro）</option>
     </select>
 
+    <label class="check"><input id="concat" type="checkbox"> 複数の動画を選んだ順に結合する</label>
+
     <div id="drop" tabindex="0">
       <p>ここに動画をドロップ，または</p>
       <label class="button">動画を選ぶ<input id="file" type="file" accept="video/*" hidden></label>
+    </div>
+
+    <div id="concatbox" hidden>
+      <p class="note">選んだ順につなぎます．向きや大きさが違う動画は，1本目の大きさに縮小して黒帯を付けます．合計が長いほど画質は下がります．</p>
+      <ol id="queue"></ol>
+      <div class="actions">
+        <button id="concatstart" type="button" disabled>結合して圧縮</button>
+        <button id="concatclear" type="button" class="sub">選び直す</button>
+      </div>
     </div>
   </section>
 

@@ -1,4 +1,5 @@
 import { checkSupport, compressToTarget } from './compress.js';
+import { concatToTarget } from './concat.js';
 
 const $ = (id) => document.getElementById(id);
 const MB = 1_000_000; // Discordの「MB」が10^6か2^20か不明なので，小さいほう（10^6）で計算する
@@ -36,9 +37,57 @@ async function takeSharedFile() {
   return new File([await res.blob()], name, { type: res.headers.get('content-type') || 'video/mp4' });
 }
 
+// 結合するときは，選んだ動画をここに順に貯める
+let queue = [];
+const concatMode = () => $('concat').checked;
+
+function addFiles(list) {
+  const files = [...(list || [])];
+  if (!files.length) return;
+  if (!concatMode()) { start(files[0]); return; }
+  queue.push(...files);
+  renderQueue();
+}
+
+function renderQueue() {
+  const ol = $('queue');
+  ol.replaceChildren();
+  queue.forEach((f, i) => {
+    const li = document.createElement('li');
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = `${f.name}（${fmtMB(f.size)}）`;
+    const btn = (label, title, fn, disabled) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.disabled = disabled;
+      b.addEventListener('click', () => { fn(); renderQueue(); });
+      return b;
+    };
+    const swap = (a, b) => { [queue[a], queue[b]] = [queue[b], queue[a]]; };
+    row.append(name,
+      btn('↑', '前へ', () => swap(i, i - 1), i === 0),
+      btn('↓', '後ろへ', () => swap(i, i + 1), i === queue.length - 1),
+      btn('✕', '外す', () => queue.splice(i, 1), false));
+    li.append(row);
+    ol.append(li);
+  });
+  $('concatstart').disabled = queue.length < 2;
+  $('concatstart').textContent = queue.length < 2 ? '結合して圧縮（2本以上選んでください）' : `${queue.length}本を結合して圧縮`;
+}
+
+function syncMode() {
+  const on = concatMode();
+  $('file').multiple = on;
+  $('concatbox').hidden = !on;
+  renderQueue();
+}
+$('concat').addEventListener('change', syncMode);
+syncMode();
+
 $('file').addEventListener('change', (e) => {
-  const f = e.target.files?.[0];
-  if (f) start(f);
+  addFiles(e.target.files);
   e.target.value = '';
 });
 const drop = $('drop');
@@ -47,19 +96,40 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => {
   e.preventDefault();
   drop.classList.remove('over');
-  const f = e.dataTransfer.files?.[0];
-  if (f) start(f);
+  addFiles(e.dataTransfer.files);
 });
+$('concatstart').addEventListener('click', () => { if (queue.length >= 2) startConcat([...queue]); });
+$('concatclear').addEventListener('click', () => { queue = []; renderQueue(); });
 $('cancel').addEventListener('click', () => controller?.abort());
 
-async function start(file) {
+function start(file) {
+  return run({
+    label: `${file.name}（${fmtMB(file.size)}）`,
+    compress: (targetBytes, opts) => compressToTarget(file, targetBytes, opts),
+    inputBytes: file.size,
+    outName: file.name.replace(/\.[^.]+$/, '') + '_discord.mp4',
+    original: file,
+  });
+}
+
+function startConcat(files) {
+  const bytes = files.reduce((a, f) => a + f.size, 0);
+  return run({
+    label: `${files.length}本を結合（合計${fmtMB(bytes)}）：` + files.map((f) => f.name).join(' → '),
+    compress: (targetBytes, opts) => concatToTarget(files, targetBytes, opts),
+    inputBytes: bytes,
+    outName: files[0].name.replace(/\.[^.]+$/, '') + `_ほか${files.length - 1}本_discord.mp4`,
+  });
+}
+
+async function run(job) {
   if (controller) return; // 処理中は受け付けない
   const targetBytes = Number($('target').value) * MB;
   $('result').hidden = true;
   $('job').hidden = false;
   $('warn').hidden = true;
   $('planinfo').textContent = '';
-  $('fileinfo').textContent = `${file.name}（${fmtMB(file.size)}）`;
+  $('fileinfo').textContent = job.label;
   $('status').textContent = '動画を読んでいます…';
   $('progress').value = 0;
   $('cancel').hidden = false;
@@ -70,11 +140,11 @@ async function start(file) {
   const t0 = performance.now();
 
   try {
-    const r = await compressToTarget(file, targetBytes, {
+    const r = await job.compress(targetBytes, {
       signal: controller.signal,
       onPlan: (p, info) => {
         $('planinfo').textContent =
-          `${Math.round(info.duration)}秒，${info.width}×${info.height}，${Math.round(info.fps)}fps → ` +
+          `${Math.round(info.duration)}秒${job.original ? '' : '（合計）'}，${info.width}×${info.height}，${Math.round(info.fps)}fps → ` +
           `${p.width}×${p.height}，${p.fps}fps，映像${fmtKbps(p.videoBps)}` +
           (p.audioBps ? `，音声${fmtKbps(p.audioBps)}` : '');
         if (p.lowQuality) {
@@ -88,7 +158,7 @@ async function start(file) {
           Math.round(x * 100) + '%（画面を閉じないでください）';
       },
     });
-    showResult(file, r, targetBytes, (performance.now() - t0) / 1000);
+    showResult(job, r, targetBytes, (performance.now() - t0) / 1000);
   } catch (e) {
     $('status').textContent = controller.signal.aborted ? '中止しました．' : 'エラー：' + (e?.message || e);
     console.error(e);
@@ -99,17 +169,16 @@ async function start(file) {
   }
 }
 
-function showResult(file, r, targetBytes, secs) {
+function showResult(job, r, targetBytes, secs) {
   $('job').hidden = r.skipped;
   $('status').textContent = r.skipped ? '' : `完了（${Math.round(secs)}秒）`;
   $('progress').value = 1;
   const ok = r.blob.size <= targetBytes;
   $('resultinfo').textContent = r.skipped
-    ? `元のファイルが上限以下（${fmtMB(file.size)}）なので，そのまま送れます．`
-    : `${fmtMB(file.size)} → ${fmtMB(r.blob.size)}` + (ok ? '' : `（目標の${fmtMB(targetBytes)}を超えています）`);
+    ? `元のファイルが上限以下（${fmtMB(job.inputBytes)}）なので，そのまま送れます．`
+    : `${fmtMB(job.inputBytes)} → ${fmtMB(r.blob.size)}` + (ok ? '' : `（目標の${fmtMB(targetBytes)}を超えています）`);
 
-  const base = file.name.replace(/\.[^.]+$/, '');
-  const out = r.skipped ? file : new File([r.blob], `${base}_discord.mp4`, { type: 'video/mp4' });
+  const out = r.skipped ? job.original : new File([r.blob], job.outName, { type: 'video/mp4' });
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = URL.createObjectURL(out);
   $('preview').src = lastUrl;

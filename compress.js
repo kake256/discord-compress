@@ -6,7 +6,7 @@ import {
 import { plan, retryVideoBps } from './plan.js';
 
 let aacRegistered = false;
-async function ensureAac() {
+export async function ensureAac() {
   if (aacRegistered) return 'native';
   if (await canEncodeAudio('aac')) { aacRegistered = true; return 'native'; }
   // ブラウザがAACのエンコードに対応していないとき（Firefoxなど）は，WASMのAACエンコーダを使う
