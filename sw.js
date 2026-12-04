@@ -1,8 +1,8 @@
 // オフラインでも開けるようにアプリのファイルをキャッシュし，
 // Androidの共有メニュー（Web Share Target）から届いた動画を受け取る．
-const VERSION = 'v1';
+const VERSION = 'v2';
 const APP_FILES = [
-  './', './index.html', './style.css', './app.js', './compress.js', './plan.js',
+  './', './index.html', './style.css', './app.js', './compress.js', './concat.js', './plan.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './vendor/mediabunny.min.mjs',
 ];

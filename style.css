@@ -16,3 +16,12 @@ progress { width: 100%; height: 12px; }
 .warn { color: var(--warn); }
 video { width: 100%; max-height: 50vh; margin: 8px 0; background: #000; border-radius: 8px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }
+.check input { width: 18px; height: 18px; }
+#concatbox { margin-top: 12px; }
+#queue { padding-left: 1.5em; margin: 8px 0; }
+#queue li { margin: 4px 0; }
+#queue .row { display: flex; align-items: center; gap: 6px; }
+#queue .name { flex: 1; overflow-wrap: anywhere; }
+#queue button, button.sub { background: #4e5058; padding: 4px 10px; font-size: .9rem; }
+button:disabled { opacity: .5; cursor: default; }

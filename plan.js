@@ -79,3 +79,20 @@ export function retryVideoBps(prevVideoBps, audioBps, actualBytes, targetBytes) 
   const totalPrev = prevVideoBps + audioBps;
   return Math.floor(totalPrev * ratio * 0.97 - audioBps);
 }
+
+/**
+ * 結合するときの計画の入力．長さは合計，解像度とfpsは1本目に合わせ，
+ * 音声は1本でも音声を持つ動画があれば付ける．
+ * @param {{duration:number,width:number,height:number,fps:number,hasAudio:boolean}[]} infos 選んだ順
+ */
+export function concatPlanInput(infos) {
+  if (!infos.length) throw new Error('動画が選ばれていません');
+  const first = infos[0];
+  return {
+    duration: infos.reduce((a, x) => a + x.duration, 0),
+    width: first.width,
+    height: first.height,
+    fps: first.fps,
+    hasAudio: infos.some((x) => x.hasAudio),
+  };
+}
